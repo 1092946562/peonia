@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#050307">
+  <title>Peonía | Brisa digital</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: #050307;
+      color: #f9dbe5;
+      font-synthesis: none;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      display: grid;
+      place-items: center;
+      background:
+        radial-gradient(ellipse at 50% 40%, rgba(86, 23, 53, .2), transparent 56%),
+        #050307;
+    }
+
+    main {
+      width: min(100%, 900px);
+      padding: 1.4rem 1rem 2rem;
+      text-align: center;
+    }
+
+    .eyebrow {
+      margin: 0;
+      color: #bf7c91;
+      font-size: .72rem;
+      letter-spacing: .34em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: .45rem 0 .25rem;
+      color: #f4c3d2;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: clamp(2rem, 6vw, 3.4rem);
+      font-weight: 400;
+      letter-spacing: .04em;
+    }
+
+    .subtitle {
+      margin: 0 auto 1rem;
+      color: #b995a2;
+      font-size: .92rem;
+    }
+
+    .art-frame {
+      position: relative;
+      width: min(100%, 720px);
+      margin: 0 auto;
+      overflow: hidden;
+      border: 1px solid rgba(220, 137, 166, .18);
+      border-radius: 1.2rem;
+      background: #030204;
+      box-shadow: 0 0 70px rgba(151, 39, 88, .12), inset 0 0 48px #000;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 800 / 940;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: .7rem;
+      margin: 1rem 0 .6rem;
+    }
+
+    button {
+      min-width: 10.5rem;
+      padding: .72rem 1rem;
+      border: 1px solid #92506a;
+      border-radius: 999px;
+      background: #180d14;
+      color: #f8dce6;
+      font: inherit;
+      cursor: pointer;
+      transition: background .2s ease, border-color .2s ease, transform .2s ease;
+    }
+
+    button:hover, button:focus-visible {
+      border-color: #e596b1;
+      background: #321622;
+    }
+
+    button:active { transform: scale(.98); }
+    button:focus-visible { outline: 2px solid #f5a6c0; outline-offset: 3px; }
+
+    .note {
+      margin: .65rem 0 0;
+      color: #90717d;
+      font-size: .78rem;
+      letter-spacing: .04em;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="eyebrow">Una flor hecha para ti</p>
+    <h1>Peonía</h1>
+    <p class="subtitle">Un regalo creado con amor</p>
+    <section class="art-frame" aria-label="Ilustración animada de una peonía rosada">
+      <canvas id="flower" width="800" height="940">
+        Tu navegador no admite el lienzo HTML5 necesario para mostrar la peonía.
+      </canvas>
+    </section>
+    <div class="controls">
+      <button id="motionButton" type="button" aria-pressed="false">Pausar animación</button>
+      <button id="downloadButton" type="button">Descargar la imagen</button>
+    </div>
+    <p class="note">Te amo mucho mi cachetona hermosa</p>
+  </main>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const canvas = document.getElementById("flower");
+      const ctx = canvas.getContext("2d");
+      const motionButton = document.getElementById("motionButton");
+      const downloadButton = document.getElementById("downloadButton");
+      const W = canvas.width;
+      const H = canvas.height;
+      const center = { x: 402, y: 306 };
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+      const palette = {
+        outer: ["#6e2447", "#a83b61", "#e57c98", "#f7b3c5"],
+        middle: ["#7a244d", "#c24470", "#ee86a5", "#ffd0dd"],
+        inner: ["#8b2456", "#d34c7d", "#f18eac", "#ffe0e8"],
+        core: ["#7e1d51", "#c52f71", "#f078a1", "#ffe3eb"]
+      };
+
+      let petals = [];
+      let leaves = [];
+      let paused = reduceMotion.matches;
+      let startTime = performance.now();
+      let pausedAt = startTime;
+      let animationFrame = 0;
+
+      function seeded(index, salt = 0) {
+        const value = Math.sin(index * 127.1 + salt * 311.7) * 43758.5453;
+        return value - Math.floor(value);
+      }
+
+      function makePetal({ angle, radius, length, width, layer, index, paletteName }) {
+        return {
+          angle: angle * Math.PI / 180,
+          radius,
+          length,
+          width,
+          layer,
+          phase: seeded(index, layer) * Math.PI * 2,
+          sway: layer === 0 ? .045 : layer === 1 ? .026 : layer === 2 ? .014 : .008,
+          bend: (seeded(index, 9) - .5) * .22,
+          curl: .12 + seeded(index, 4) * .12,
+          palette: palette[paletteName],
+          order: seeded(index, 14)
+        };
+      }
+
+      function buildPetals() {
+        petals = [];
+        const outer = [
+          [-157, 41, 154, 91], [-132, 47, 171, 98], [-107, 35, 162, 94],
+          [-82, 43, 175, 102], [-56, 38, 169, 97], [-31, 48, 177, 103],
+          [-7, 42, 166, 96], [19, 51, 178, 104], [43, 39, 168, 98],
+          [67, 45, 176, 100], [91, 34, 157, 91], [116, 46, 171, 98],
+          [140, 39, 163, 94], [164, 47, 174, 100], [188, 35, 159, 93],
+          [215, 43, 168, 96]
+        ];
+        outer.forEach((p, i) => petals.push(makePetal({
+          angle: p[0], radius: p[1], length: p[2], width: p[3],
+          layer: 0, index: i, paletteName: "outer"
+        })));
+
+        for (let i = 0; i < 27; i++) {
+          const angle = i * 360 / 27 + (seeded(i, 2) - .5) * 17;
+          petals.push(makePetal({
+            angle,
+            radius: 25 + seeded(i, 3) * 25,
+            length: 111 + seeded(i, 5) * 37,
+            width: 58 + seeded(i, 6) * 24,
+            layer: 1,
+            index: i + 30,
+            paletteName: "middle"
+          }));
+        }
+
+        for (let i = 0; i < 34; i++) {
+          const angle = i * 360 / 34 + (seeded(i, 7) - .5) * 19;
+          petals.push(makePetal({
+            angle,
+            radius: 12 + seeded(i, 8) * 27,
+            length: 76 + seeded(i, 10) * 33,
+            width: 39 + seeded(i, 11) * 22,
+            layer: 2,
+            index: i + 70,
+            paletteName: "inner"
+          }));
+        }
+
+        for (let i = 0; i < 23; i++) {
+          const angle = i * 360 / 23 + (seeded(i, 12) - .5) * 27;
+          petals.push(makePetal({
+            angle,
+            radius: seeded(i, 13) * 22,
+            length: 38 + seeded(i, 15) * 27,
+            width: 22 + seeded(i, 16) * 19,
+            layer: 3,
+            index: i + 120,
+            paletteName: "core"
+          }));
+        }
+
+        petals.sort((a, b) => a.layer - b.layer || a.order - b.order);
+      }
+
+      function drawPetal(petal, time) {
+        const wind = Math.sin(time * 1.05 + petal.phase);
+        const drift = Math.sin(time * .57 + petal.phase * .7);
+        const angle = petal.angle + wind * petal.sway;
+        const baseX = center.x + Math.sin(petal.angle) * petal.radius;
+        const baseY = center.y - Math.cos(petal.angle) * petal.radius * .72;
+        const perspective = 1 - Math.abs(Math.sin(petal.angle)) * .10;
+        const length = petal.length * perspective;
+        const width = petal.width * perspective;
+
+        ctx.save();
+        ctx.translate(baseX + drift * petal.sway * 14, baseY);
+        ctx.rotate(angle);
+        ctx.scale(1 + drift * .008, 1 + wind * .009);
+
+        const grad = ctx.createLinearGradient(0, 0, 0, -length);
+        grad.addColorStop(0, petal.palette[0]);
+        grad.addColorStop(.38, petal.palette[1]);
+        grad.addColorStop(.76, petal.palette[2]);
+        grad.addColorStop(1, petal.palette[3]);
+
+        ctx.shadowColor = petal.layer === 0 ? "rgba(36, 4, 22, .62)" : "rgba(60, 7, 34, .42)";
+        ctx.shadowBlur = petal.layer === 0 ? 8 : 4;
+        ctx.shadowOffsetY = 3 + petal.layer * .5;
+        ctx.beginPath();
+        ctx.moveTo(-width * .20, 2);
+        ctx.bezierCurveTo(
+          -width * (.78 + petal.curl), -length * .24,
+          -width * (.78 + petal.bend), -length * .78,
+          -width * (.20 + petal.bend * .3), -length * .94
+        );
+        ctx.bezierCurveTo(
+          -width * .03, -length * 1.08,
+          width * .19, -length * 1.05,
+          width * (.38 + petal.bend * .2), -length * .91
+        );
+        ctx.bezierCurveTo(
+          width * (.86 + petal.curl * .5), -length * .68,
+          width * (.68 - petal.bend), -length * .22,
+          width * .20, 2
+        );
+        ctx.quadraticCurveTo(0, length * .09, -width * .20, 2);
+        ctx.closePath();
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.shadowColor = "transparent";
+        ctx.shadowBlur = 0;
+
+        ctx.beginPath();
+        ctx.moveTo(-width * .20, 0);
+        ctx.bezierCurveTo(
+          -width * .65, -length * .3,
+          -width * .52, -length * .73,
+          -width * .17, -length * .91
+        );
+        ctx.strokeStyle = "rgba(255, 222, 231, .23)";
+        ctx.lineWidth = Math.max(1, width * .025);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawLeafShape(leaf, time) {
+        const sway = Math.sin(time * .78 + leaf.phase) * leaf.amount;
+        const dx = leaf.endX - leaf.startX;
+        const dy = leaf.endY - leaf.startY;
+        const length = Math.hypot(dx, dy);
+        const angle = Math.atan2(dy, dx) + sway;
+        const width = leaf.width;
+
+        ctx.save();
+        ctx.translate(leaf.startX, leaf.startY);
+        ctx.rotate(angle);
+        const gradient = ctx.createLinearGradient(0, -width, length, width);
+        gradient.addColorStop(0, "#354b35");
+        gradient.addColorStop(.48, "#6f824e");
+        gradient.addColorStop(1, "#a7b77b");
+        ctx.shadowColor = "rgba(0, 0, 0, .56)";
+        ctx.shadowBlur = 8;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.bezierCurveTo(length * .23, -width * .88, length * .69, -width * 1.14, length, 0);
+        ctx.bezierCurveTo(length * .69, width * .96, length * .28, width * .62, 0, 0);
+        ctx.closePath();
+        ctx.fillStyle = gradient;
+        ctx.fill();
+        ctx.shadowColor = "transparent";
+        ctx.shadowBlur = 0;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(length * .47, sway * 5, length, 0);
+        ctx.strokeStyle = "rgba(202, 220, 158, .72)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        for (let i = 1; i <= 5; i++) {
+          const t = i / 6;
+          const x = length * t;
+          const half = Math.sin(Math.PI * t) * width * .72;
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.quadraticCurveTo(x + length * .04, -half * .58, x + length * .13, -half);
+          ctx.moveTo(x, 0);
+          ctx.quadraticCurveTo(x + length * .02, half * .55, x + length * .12, half * .82);
+          ctx.strokeStyle = "rgba(184, 203, 140, .38)";
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawStem(time) {
+        const sway = Math.sin(time * .78 + 1.1) * 7;
+        ctx.save();
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(center.x + 5, center.y + 102);
+        ctx.bezierCurveTo(center.x + 20 + sway, 560, 414 + sway, 738, 389 + sway, 902);
+        ctx.strokeStyle = "#263c2d";
+        ctx.lineWidth = 16;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(center.x + 2, center.y + 107);
+        ctx.bezierCurveTo(center.x + 16 + sway, 560, 412 + sway, 738, 388 + sway, 902);
+        ctx.strokeStyle = "#71834d";
+        ctx.lineWidth = 5;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function buildLeaves() {
+        leaves = [
+          { startX: 407, startY: 575, endX: 188, endY: 493, width: 49, phase: .2, amount: .055 },
+          { startX: 407, startY: 655, endX: 229, endY: 746, width: 38, phase: 2.4, amount: .075 },
+          { startX: 402, startY: 717, endX: 673, endY: 628, width: 54, phase: 4.1, amount: .06 }
+        ];
+      }
+
+      function drawCenter(time) {
+        const glow = ctx.createRadialGradient(center.x, center.y, 3, center.x, center.y, 104);
+        glow.addColorStop(0, "rgba(255, 179, 205, .46)");
+        glow.addColorStop(.48, "rgba(196, 44, 104, .28)");
+        glow.addColorStop(1, "rgba(112, 22, 65, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(center.x, center.y, 106, 0, Math.PI * 2);
+        ctx.fill();
+
+        for (let i = 0; i < 42; i++) {
+          const angle = i * 2.399 + Math.sin(time * .4 + i) * .035;
+          const radius = 11 + (i % 7) * 7;
+          const x = center.x + Math.cos(angle) * radius;
+          const y = center.y + Math.sin(angle) * radius * .72;
+          const size = 1.5 + (i % 4) * .7;
+          ctx.fillStyle = i % 5 === 0 ? "rgba(255, 231, 238, .95)" : "rgba(255, 181, 207, .74)";
+          ctx.beginPath();
+          ctx.ellipse(x, y, size, size * .72, angle, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      function drawBackground(time) {
+        ctx.clearRect(0, 0, W, H);
+        const glow = ctx.createRadialGradient(center.x, center.y - 20, 18, center.x, center.y, 356);
+        glow.addColorStop(0, "rgba(102, 24, 58, .26)");
+        glow.addColorStop(.52, "rgba(45, 11, 29, .17)");
+        glow.addColorStop(1, "rgba(3, 2, 4, 0)");
+        ctx.fillStyle = "#030204";
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, W, H);
+
+        for (let i = 0; i < 36; i++) {
+          const x = seeded(i, 30) * W;
+          const y = (seeded(i, 31) * H + time * (8 + seeded(i, 32) * 14)) % H;
+          const alpha = .12 + seeded(i, 33) * .22;
+          ctx.fillStyle = `rgba(255, 196, 217, ${alpha})`;
+          ctx.fillRect(x, y, 1.5, 1.5);
+        }
+      }
+
+      function render(time) {
+        drawBackground(time);
+        drawStem(time);
+        leaves.forEach((leaf) => drawLeafShape(leaf, time));
+        petals.forEach((petal) => drawPetal(petal, time));
+        drawCenter(time);
+      }
+
+      function animate(now) {
+        const time = (now - startTime) / 1000;
+        render(paused ? (pausedAt - startTime) / 1000 : time);
+        if (!paused) animationFrame = requestAnimationFrame(animate);
+      }
+
+      motionButton.addEventListener("click", () => {
+        paused = !paused;
+        motionButton.textContent = paused ? "Iniciar animación" : "Pausar animación";
+        motionButton.setAttribute("aria-pressed", String(paused));
+        if (paused) {
+          pausedAt = performance.now();
+          cancelAnimationFrame(animationFrame);
+          render((pausedAt - startTime) / 1000);
+        } else {
+          startTime += performance.now() - pausedAt;
+          animationFrame = requestAnimationFrame(animate);
+        }
+      });
+
+      downloadButton.addEventListener("click", () => {
+        const link = document.createElement("a");
+        link.download = "peonia_digital_navegador.png";
+        link.href = canvas.toDataURL("image/png");
+        link.click();
+      });
+
+      reduceMotion.addEventListener("change", (event) => {
+        if (event.matches && !paused) motionButton.click();
+      });
+
+      buildPetals();
+      buildLeaves();
+      if (paused) {
+        motionButton.textContent = "Reanudar animación";
+        motionButton.setAttribute("aria-pressed", "true");
+      }
+      animationFrame = requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
